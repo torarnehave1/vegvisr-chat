@@ -143,12 +143,13 @@ function extractSeoGraphSlug(url: string): string | null {
   }
 }
 
-// Recognise vegvisr-realtime recording share links so they render as an
-// inline video card instead of a bare link. Two shapes exist:
+// Recognise a pasted video link so it renders as an inline video card instead
+// of a bare link. Two shapes exist:
 //   api.vegvisr.org/realtime/recordings/shared?token=...   (proxy, no filename)
-//   <any founder custom domain>/recordings/<name>.<ext>     (permanent public URL)
-// Matched purely by path shape — not a domain allowlist — so any founder's
-// custom R2 domain (recordings.<founder>.no, etc.) works with no code change.
+//   <any domain>/<path>/<name>.<ext>                        (a video file URL)
+// The second is matched purely by file extension — not a domain allowlist and
+// not a path prefix — the same way a pasted image URL is. That covers a
+// founder's recordings domain and a video copied out of Vegvisr Photos alike.
 const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)$/i
 function extractRecordingUrl(url: string): { fileName?: string } | null {
   try {
@@ -156,7 +157,7 @@ function extractRecordingUrl(url: string): { fileName?: string } | null {
     if (u.pathname === '/realtime/recordings/shared' && u.searchParams.get('token')) {
       return {}
     }
-    if (u.pathname.startsWith('/recordings/') && VIDEO_EXT_RE.test(u.pathname)) {
+    if (VIDEO_EXT_RE.test(u.pathname)) {
       const fileName = decodeURIComponent(u.pathname.split('/').pop() || '')
       return { fileName: fileName || undefined }
     }
