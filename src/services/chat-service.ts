@@ -146,7 +146,7 @@ export async function removeMember(
  * An admin can add and remove members; it cannot make further admins. The worker refuses 'owner'
  * (handing over a group is a transfer, not a role change), refuses the owner changing their own
  * role, and 404s a target who is not already a member — this changes a role, it does not add
- * anybody.
+ * anybody. Use addMemberToGroup for that.
  *
  * Note the method: /join takes a role but is INSERT OR IGNORE, so re-adding an existing member as
  * admin does nothing at all. PATCH is the only thing that moves an existing row.
