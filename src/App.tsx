@@ -325,7 +325,7 @@ function App() {
                   {__BUILD_ID__}
                 </span>
               )}
-              {isSuperadmin && <ScreenRecorder streamApiUrl="https://videostream.vegvisr.org" />}
+              {isSuperadmin && <ScreenRecorder />}
               {/* Theme — one control, cycling Light → Dark → System. Previously
                   reachable only through the unlabelled cog, two screens deep. */}
               <button
