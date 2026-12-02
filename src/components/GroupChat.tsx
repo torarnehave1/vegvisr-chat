@@ -13,6 +13,7 @@ import { PollCreator } from './PollCreator'
 import { AlertMenu } from './AlertMenu'
 import type { AuthParams, Message, MemberProfile, ChatBot, Group } from '../types/chat'
 import { GroupPickerModal } from './GroupPickerModal'
+import { AlbumPicker } from './AlbumPicker'
 import type { ChatTransport, ForwardTarget } from '../../packages/shared-chat/src/contract'
 import { ChatOpsContext } from './chat-ops'
 
@@ -103,6 +104,10 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
   const bottomRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // 📎 opens a small menu: a file from this device, or a picture/video from the user's albums.
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false)
+  const attachMenuRef = useRef<HTMLDivElement>(null)
+  const [albumPickerOpen, setAlbumPickerOpen] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const profileFor = (userId: string): MemberProfile | undefined => direct
@@ -642,6 +647,20 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
   }
 
   useEffect(() => {
+    if (!attachMenuOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (attachMenuRef.current && !attachMenuRef.current.contains(e.target as Node)) setAttachMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setAttachMenuOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [attachMenuOpen])
+
+  useEffect(() => {
     if (!menuOpen) return
     const onDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
@@ -997,13 +1016,38 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
           }
           return (
             <div data-chat-composer className="flex gap-2 items-end max-w-5xl mx-auto">
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-ink-soft hover:text-ink hover:bg-surface-sunk transition-colors"
-                title="Attach image, video or PDF"
-              >
-                &#x1F4CE;
-              </button>
+              <div ref={attachMenuRef} className="relative flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAttachMenuOpen(o => !o)}
+                  aria-haspopup="menu"
+                  aria-expanded={attachMenuOpen}
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${attachMenuOpen ? 'text-brand bg-surface-sunk' : 'text-ink-soft hover:text-ink hover:bg-surface-sunk'}`}
+                  title="Attach image, video or PDF"
+                >
+                  &#x1F4CE;
+                </button>
+                {attachMenuOpen && (
+                  <div role="menu" className="absolute bottom-full left-0 z-40 mb-2 w-60 overflow-hidden rounded-xl border border-line bg-surface-raised py-1 shadow-xl">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setAttachMenuOpen(false); fileInputRef.current?.click() }}
+                      className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm text-ink hover:bg-surface-sunk"
+                    >
+                      <span aria-hidden>&#x1F4C1;</span> From this device
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setAttachMenuOpen(false); setAlbumPickerOpen(true) }}
+                      className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm text-ink hover:bg-surface-sunk"
+                    >
+                      <span aria-hidden>&#x1F5BC;&#xFE0F;</span> From my albums
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 onClick={() => setShowPollCreator(!showPollCreator)}
                 className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl transition-colors ${showPollCreator ? 'text-brand bg-surface-sunk' : 'text-ink-soft hover:text-ink hover:bg-surface-sunk'}`}
@@ -1062,6 +1106,17 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
           <span className="text-brand text-lg font-medium bg-surface px-6 py-3 rounded-xl">Drop image or video here</span>
           <span className="text-brand/50 text-xs mt-2 bg-surface px-4 py-1 rounded-lg">From desktop, file picker, or another app</span>
         </div>
+      )}
+
+      {albumPickerOpen && (
+        <AlbumPicker
+          onClose={() => setAlbumPickerOpen(false)}
+          onPick={(file) => {
+            setAlbumPickerOpen(false)
+            if (pendingMedia) URL.revokeObjectURL(pendingMedia.previewUrl)
+            stageMedia(file)
+          }}
+        />
       )}
 
       <GroupPickerModal
