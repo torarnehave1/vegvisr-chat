@@ -74,11 +74,46 @@ export function thumbnailUrl(url: string, size = 240): string {
   }
 }
 
+const CHUNK = 4 * 1024 * 1024
+const CHUNK_TRIES = 4
+
+/**
+ * The file in 4 MB Range pieces, each retried on its own. One long download of a large video
+ * (a screen recording is often 50-100 MB) gets cut off mid-body in some Chromium builds and
+ * surfaces as "Failed to fetch"; short ranged requests to the same imgix URL arrive whole.
+ * A host that ignores Range answers 200 with the whole file, which is used as it is.
+ */
+async function downloadInPieces(url: string): Promise<Blob> {
+  const parts: Blob[] = []
+  let type = ''
+  let start = 0
+  for (;;) {
+    let piece: Blob | null = null
+    let whole = false
+    let lastError: unknown = null
+    for (let attempt = 0; attempt < CHUNK_TRIES && !piece; attempt++) {
+      try {
+        const res = await fetch(url, { headers: { Range: `bytes=${start}-${start + CHUNK - 1}` } })
+        if (res.status === 416) return new Blob(parts, { type })
+        if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`)
+        whole = res.status === 200
+        type = type || (res.headers.get('content-type') || '').split(';')[0].trim()
+        piece = await res.blob()
+      } catch (e) {
+        lastError = e
+      }
+    }
+    if (!piece) throw lastError instanceof Error ? lastError : new Error(String(lastError))
+    if (whole) return new Blob([piece], { type: type || piece.type })
+    parts.push(piece)
+    start += piece.size
+    if (piece.size < CHUNK) return new Blob(parts, { type })
+  }
+}
+
 /** The album file as a File, so it goes through the same preview + upload as a picked file. */
 export async function albumItemAsFile(item: AlbumItem): Promise<File> {
-  const res = await fetch(item.url)
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const blob = await res.blob()
+  const blob = await downloadInPieces(item.url)
   if (!blob.type.startsWith('image/') && !blob.type.startsWith('video/')) {
     throw new Error(`not a picture or video (${blob.type || 'unknown type'})`)
   }
