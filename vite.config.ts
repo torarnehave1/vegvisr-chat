@@ -61,11 +61,11 @@ export default defineConfig({
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
-        // Exclude html from precache — every navigation hits the network for a
-        // fresh index.html so the asset-hash references in the HTML can never
-        // drift out of sync with what the SW has cached. Offline support for
-        // navigation is handled by the html-cache runtimeCaching rule below.
-        globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+        // Exclude html, js, and css from precache — html hits the network first,
+        // and hashed js/css assets are served directly via HTTP cache. Precaching
+        // hashed js/css risks trapping a transient SPA text/html fallback during
+        // deploy propagation inside Workbox Cache Storage.
+        globPatterns: ['**/*.{ico,png,svg,woff2}'],
         globIgnores: ['**/version.json', '**/*.html'],
         // Disable the auto-generated NavigationRoute that would otherwise try to
         // serve index.html from precache (and fail, since we removed it).

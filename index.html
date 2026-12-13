@@ -34,6 +34,44 @@
           document.documentElement.classList.add('dark');
         }
       })();
+      // Auto-recover once if a hashed JS/CSS asset fails to load (e.g. MIME
+      // mismatch from a stale cache or deploy propagation window). Unregisters
+      // service workers, clears Cache Storage, and reloads (keeping localStorage).
+      (function() {
+        var KEY = 'vegvisr_chat_asset_recover';
+        function recover() {
+          try {
+            var last = Number(sessionStorage.getItem(KEY) || '0');
+            if (Date.now() - last < 60000) return;
+            sessionStorage.setItem(KEY, String(Date.now()));
+          } catch (e) {}
+          var tasks = [];
+          if ('serviceWorker' in navigator) {
+            tasks.push(
+              navigator.serviceWorker.getRegistrations().then(function(regs) {
+                return Promise.all(regs.map(function(r) { return r.unregister(); }));
+              }).catch(function() {})
+            );
+          }
+          if ('caches' in window) {
+            tasks.push(
+              caches.keys().then(function(keys) {
+                return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+              }).catch(function() {})
+            );
+          }
+          Promise.all(tasks).finally(function() { window.location.reload(); });
+        }
+        window.addEventListener('error', function(ev) {
+          var t = ev && ev.target;
+          if (!t || !t.tagName) return;
+          var url = t.src || t.href || '';
+          if ((t.tagName === 'SCRIPT' || t.tagName === 'LINK') && url.indexOf('/assets/') !== -1) {
+            recover();
+          }
+        }, true);
+        window.addEventListener('vite:preloadError', recover);
+      })();
     </script>
   </head>
   <body>
