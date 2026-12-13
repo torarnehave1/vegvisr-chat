@@ -166,6 +166,7 @@ export interface ForwardTarget extends Group {
 export interface ChatTransport {
   readonly baseUrl?: string
   fetchMessages: (groupId: string, auth: AuthParams, options?: { after?: number; before?: number; limit?: number; latest?: boolean }) => Promise<MessagesResponse>
+  searchMessages?: (groupId: string, query: string, auth: AuthParams, options?: { before?: number; limit?: number }) => Promise<MessagesResponse>
   sendMessage: (groupId: string, payload: Record<string, unknown>, auth: AuthParams) => Promise<Message>
   updateMessage: (groupId: string, messageId: number, fields: MessageUpdateFields, auth: AuthParams) => Promise<Message>
   deleteMessage: (groupId: string, messageId: number, auth: AuthParams) => Promise<void>

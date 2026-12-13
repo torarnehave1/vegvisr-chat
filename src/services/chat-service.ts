@@ -255,6 +255,18 @@ export async function fetchMessages(
   return messageTransport.fetchMessages(groupId, auth, opts)
 }
 
+export async function searchMessages(
+  groupId: string,
+  query: string,
+  auth: AuthParams,
+  opts: { before?: number; limit?: number } = {},
+): Promise<MessagesResponse> {
+  if (!messageTransport.searchMessages) {
+    throw new Error('Search is not supported by this transport')
+  }
+  return messageTransport.searchMessages(groupId, query, auth, opts)
+}
+
 export async function sendMessage(
   groupId: string,
   payload: {

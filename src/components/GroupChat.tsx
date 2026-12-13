@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { Search } from 'lucide-react'
 import { groupTransport, fetchMemberProfiles, fetchGroupBots, moveMessage } from '../services/chat-service'
+import { ChatSearchBar } from './ChatSearchBar'
 import type { MessageReactions, ReactionType } from '../services/chat-service'
 import { sendAiMessage } from '../services/ai-service'
 import type { AiProvider, AiMessage } from '../services/ai-service'
@@ -108,6 +110,9 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   const attachMenuRef = useRef<HTMLDivElement>(null)
   const [albumPickerOpen, setAlbumPickerOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [highlightedMessageId, setHighlightedMessageId] = useState<number | null>(null)
+  const highlightTimerRef = useRef<number | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const profileFor = (userId: string): MemberProfile | undefined => direct
@@ -134,6 +139,8 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
     setLoading(true)
     setHasMore(false)
     setNextBefore(null)
+    setSearchOpen(false)
+    setHighlightedMessageId(null)
 
     readMessages(groupId, auth, { latest: true, limit: 50 })
       .then(res => {
@@ -194,6 +201,46 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
       bottomRef.current?.scrollIntoView({ block: 'end' })
     })
   }, [])
+
+  const scrollAndHighlight = useCallback((messageId: number) => {
+    atBottomRef.current = false
+    setHighlightedMessageId(messageId)
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current)
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMessageId(current => (current === messageId ? null : current))
+    }, 2500)
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = scrollRef.current?.querySelector(`[data-message-id="${messageId}"]`)
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    })
+  }, [])
+
+  useEffect(() => () => {
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current)
+  }, [])
+
+  const handleJumpToMessage = useCallback(async (target: Message) => {
+    atBottomRef.current = false
+    if (messages.has(target.id)) {
+      scrollAndHighlight(target.id)
+      return
+    }
+    try {
+      const [olderRes, newerRes] = await Promise.all([
+        readMessages(groupId, auth, { before: target.id + 1, latest: true, limit: 25 }).catch(() => null),
+        readMessages(groupId, auth, { after: target.id, limit: 25 }).catch(() => null),
+      ])
+      const batch: Message[] = [target]
+      if (olderRes?.messages) batch.push(...olderRes.messages)
+      if (newerRes?.messages) batch.push(...newerRes.messages)
+      mergeMessages(batch)
+    } catch {
+      mergeMessages([target])
+    }
+    scrollAndHighlight(target.id)
+  }, [messages, groupId, auth, readMessages, mergeMessages, scrollAndHighlight])
 
   // Auto-scroll to bottom on new messages (if already at bottom)
   useEffect(() => {
@@ -706,6 +753,20 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
           )}
         </h2>
         <button
+          type="button"
+          onClick={() => setSearchOpen(o => !o)}
+          aria-label="Search messages"
+          aria-expanded={searchOpen}
+          title="Search messages"
+          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl transition-colors ${
+            searchOpen
+              ? 'bg-brand-soft text-brand'
+              : 'text-ink-soft hover:bg-surface-sunk hover:text-ink'
+          }`}
+        >
+          <Search className="h-[18px] w-[18px]" />
+        </button>
+        <button
           onClick={() => {
             setAiMode(prev => !prev)
             if (!aiMode) setAiHistory([])
@@ -818,6 +879,18 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
         </div>
       </div>
 
+      {searchOpen && (
+        <ChatSearchBar
+          groupId={groupId}
+          auth={auth}
+          transport={ops}
+          loadedMessages={sortedMessages}
+          profileFor={profileFor}
+          onJumpToMessage={handleJumpToMessage}
+          onClose={() => setSearchOpen(false)}
+        />
+      )}
+
       {chatError && <p role="alert" className="p-3 text-danger">{chatError} Velg samtalen på nytt for å prøve igjen.</p>}
       {actionError && (
         <div role="alert" className="flex items-start gap-2 px-4 py-2 text-sm text-danger bg-danger-soft border-b border-danger/30">
@@ -849,7 +922,15 @@ export function GroupChat({ direct = false, messageTransport, groupId, groupName
               new Date(msg.created_at).toDateString() !== new Date(prev.created_at).toDateString()
 
             return (
-              <div key={msg.id}>
+              <div
+                key={msg.id}
+                data-message-id={msg.id}
+                className={
+                  highlightedMessageId === msg.id
+                    ? 'rounded-xl bg-brand-soft/60 ring-2 ring-brand/50 transition-colors duration-300'
+                    : undefined
+                }
+              >
                 {showDay && (
                   <div className="text-center text-ink-faint text-xs py-2 my-1">
                     {dayLabel(msg.created_at)}

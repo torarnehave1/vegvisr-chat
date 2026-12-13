@@ -91,6 +91,21 @@ export function createChatTransport(options: ChatTransportOptions = {}): ChatTra
       }
     },
 
+    async searchMessages(groupId, q, auth, opts = {}): Promise<MessagesResponse> {
+      const params = query({
+        ...auth,
+        q,
+        before: opts.before,
+        limit: opts.limit ?? 50,
+      })
+      const data = await responseJson(await request(`${baseUrl}/groups/${encodeURIComponent(groupId)}/messages/search?${params}`))
+      return {
+        success: true,
+        messages: Array.isArray(data.messages) ? data.messages as Message[] : [],
+        paging: data.paging as MessagesResponse['paging'],
+      }
+    },
+
     async sendMessage(groupId, payload, auth): Promise<Message> {
       const data = await responseJson(await post(`${baseUrl}/groups/${encodeURIComponent(groupId)}/messages`, { ...authBody(auth), ...payload }))
       return data.message as Message
