@@ -89,26 +89,26 @@ function extractInstagramPost(url: string): { shortcode: string; kind: string } 
   }
 }
 
-// Extract graphId from vegvisr knowledge graph URLs. Recognised shapes:
+// Extract graphId from Vegvisr / World knowledge graph URLs. Recognised shapes:
 //   www.vegvisr.org/gnew-viewer?graphId=xxx        (viewer, query param)
 //   www.vegvisr.org/gnew-viewer/graphs/<slug>      (viewer, slug is the id)
-//   editor.vegvisr.org/?graphId=xxx                (editor deep link)
-//   any-*.vegvisr.org/*?graphId=xxx                (fallback: any vegvisr host
-//                                                   carrying the graphId query
-//                                                   still resolves to a card)
+//   editor.vegvisr.org/view?graphId=xxx            (editor/viewer deep link)
+//   editor.vegr.ai/view?graphId=xxx                (VEGR.AI editor/viewer)
+//   editor.<world>/view?graphId=xxx                (World editor/viewer host)
 function extractGraphId(url: string): string | null {
   try {
     const u = new URL(url)
-    if (!u.hostname.endsWith('vegvisr.org')) return null
+    const isVegvisrHost =
+      u.hostname.endsWith('vegvisr.org') ||
+      u.hostname.endsWith('vegr.ai') ||
+      u.hostname.startsWith('editor.')
+    if (!isVegvisrHost) return null
     if (u.pathname.startsWith('/gnew-viewer')) {
       const gid = u.searchParams.get('graphId')
       if (gid) return gid
       const slugMatch = u.pathname.match(/\/gnew-viewer\/graphs\/([^/]+)/)
       if (slugMatch) return slugMatch[1]
     }
-    // Fallback: any vegvisr.org URL that carries ?graphId=... — covers
-    // editor.vegvisr.org and any future subdomain that surfaces the same
-    // graph identifier.
     const gid = u.searchParams.get('graphId')
     if (gid) return gid
     return null

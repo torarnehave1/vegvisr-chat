@@ -1,12 +1,16 @@
 import { useState, useEffect } from 'react'
+import { readStoredUser } from '../lib/auth'
 
-interface GraphMeta {
+interface GraphPreview {
+  id: string
   title: string
+  description: string | null
+  headerImage: string | null
   nodeCount: number
   edgeCount: number
-  metaArea?: string
-  description?: string
-  ogImage?: string
+  metaArea: string | null
+  world: string | null
+  publicationState: string | null
 }
 
 interface Props {
@@ -15,139 +19,106 @@ interface Props {
 }
 
 const KNOWLEDGE_BASE = 'https://knowledge.vegvisr.org'
-const SEO_BASE = 'https://seo.vegvisr.org'
 
 export function KnowledgeGraphCard({ graphId, url }: Props) {
-  const [meta, setMeta] = useState<GraphMeta | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
+  const [preview, setPreview] = useState<GraphPreview | null>(null)
+  const [imageFailed, setImageFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setError(false)
+    setImageFailed(false)
 
-    // Prefer the SEO worker's stored metadata (has description + ogImage,
-    // if a share page was ever generated for this graph). Falls back to the
-    // raw graph endpoint (title + counts only) when no SEO page exists.
-    fetch(`${SEO_BASE}/meta-by-graph?graphId=${encodeURIComponent(graphId)}`)
+    const token = readStoredUser()?.emailVerificationToken || ''
+    const headers: Record<string, string> = {}
+    if (token) {
+      headers['X-API-Token'] = token
+    }
+
+    fetch(`${KNOWLEDGE_BASE}/graph-preview?id=${encodeURIComponent(graphId)}`, { headers })
       .then(res => {
-        if (!res.ok) throw new Error('No SEO metadata')
+        if (!res.ok) throw new Error('Unavailable')
         return res.json()
       })
-      .then(seoData => {
+      .then(data => {
         if (cancelled) return
-        setMeta({
-          title: seoData.title || graphId,
-          nodeCount: 0,
-          edgeCount: 0,
-          description: seoData.description,
-          ogImage: seoData.ogImage,
-        })
+        if (!data?.success || !data?.preview) throw new Error('Unavailable')
+        setPreview(data.preview)
       })
       .catch(() => {
-        if (cancelled) return null
-        return fetch(`${KNOWLEDGE_BASE}/getknowgraph?id=${encodeURIComponent(graphId)}`)
-          .then(res => {
-            if (!res.ok) throw new Error('Not found')
-            return res.json()
-          })
-          .then(data => {
-            if (cancelled) return
-            const graph = data.graphData || data
-            const nodes = graph.nodes || []
-            const edges = graph.edges || []
-            const metadata = graph.metadata || data.metadata || {}
-            setMeta({
-              title: metadata.title || metadata.name || graphId,
-              nodeCount: nodes.length,
-              edgeCount: edges.length,
-              metaArea: metadata.metaArea || metadata.area,
-            })
-          })
-          .catch(() => {
-            if (!cancelled) setError(true)
-          })
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) setPreview(null)
       })
 
     return () => { cancelled = true }
   }, [graphId])
 
-  if (loading) {
-    return (
-      <div className="mt-1.5 rounded-lg border border-line bg-surface-sunk px-3 py-2 text-xs text-ink-faint animate-pulse">
-        Loading graph...
-      </div>
-    )
-  }
+  // Unauthorized or missing graph: render nothing (MessageBubble already shows the link).
+  if (!preview) return null
 
-  if (error || !meta) {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-brand underline break-all"
-      >
-        {url}
-      </a>
-    )
-  }
-
-  // SEO metadata available (description present) — render an image + text
-  // card, matching SeoGraphCard's layout.
-  if (meta.description !== undefined) {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-1.5 flex gap-3 rounded-lg border border-brand/40 bg-brand-soft hover:bg-brand-soft transition-colors overflow-hidden no-underline"
-      >
-        {meta.ogImage && (
-          <img
-            src={meta.ogImage}
-            alt=""
-            className="h-20 w-20 flex-shrink-0 object-cover"
-          />
-        )}
-        <div className="min-w-0 py-2 pr-3">
-          <div className="text-sm font-semibold text-brand-strong line-clamp-2">
-            {meta.title}
-          </div>
-          {meta.description && (
-            <div className="mt-0.5 text-xs text-ink-soft line-clamp-2">
-              {meta.description}
-            </div>
-          )}
-          <div className="mt-1 text-[11px] text-ink-faint">Vegvisr Knowledge Graph</div>
-        </div>
-      </a>
-    )
-  }
-
-  // No SEO page generated for this graph — fall back to title + counts.
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-1.5 block rounded-lg border border-brand/40 bg-brand-soft hover:bg-brand-soft transition-colors px-3 py-2.5 no-underline"
+      className="mt-1.5 block max-w-md rounded-lg border border-brand/40 bg-brand-soft hover:bg-brand-soft/80 transition-colors overflow-hidden no-underline"
     >
-      <div className="flex items-center gap-2">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-brand flex-shrink-0">
-          <circle cx="12" cy="12" r="2" /><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" />
-          <line x1="8" y1="8" x2="10" y2="10" /><line x1="14" y1="10" x2="16" y2="8" /><line x1="8" y1="16" x2="10" y2="14" /><line x1="14" y1="14" x2="16" y2="16" />
-        </svg>
-        <span className="text-sm font-semibold text-brand-strong truncate">{meta.title}</span>
-      </div>
-      <div className="mt-1 flex items-center gap-3 text-[11px] text-ink-soft">
-        <span>{meta.nodeCount} nodes</span>
-        <span>{meta.edgeCount} edges</span>
-        {meta.metaArea && <span className="bg-surface-sunk text-ink-soft px-1.5 py-px rounded">{meta.metaArea}</span>}
+      {preview.headerImage && !imageFailed && (
+        <div className="w-full bg-surface-sunk overflow-hidden">
+          <img
+            src={preview.headerImage}
+            alt={preview.title}
+            loading="lazy"
+            onError={() => setImageFailed(true)}
+            className="w-full max-h-48 object-cover block"
+          />
+        </div>
+      )}
+      <div className="px-3 py-2.5">
+        <div className="flex items-start gap-2">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="text-brand flex-shrink-0 mt-0.5"
+          >
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="6" cy="6" r="2" />
+            <circle cx="18" cy="6" r="2" />
+            <circle cx="6" cy="18" r="2" />
+            <circle cx="18" cy="18" r="2" />
+            <line x1="8" y1="8" x2="10" y2="10" />
+            <line x1="14" y1="10" x2="16" y2="8" />
+            <line x1="8" y1="16" x2="10" y2="14" />
+            <line x1="14" y1="14" x2="16" y2="16" />
+          </svg>
+          <span className="text-sm font-semibold text-brand-strong line-clamp-2">
+            {preview.title}
+          </span>
+        </div>
+        {preview.description && (
+          <div className="mt-1 text-xs text-ink-soft line-clamp-2">
+            {preview.description}
+          </div>
+        )}
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-soft">
+          <span>{preview.nodeCount} nodes</span>
+          <span>{preview.edgeCount} edges</span>
+          {preview.world && (
+            <span className="bg-surface-sunk text-ink-soft px-1.5 py-px rounded">
+              {preview.world}
+            </span>
+          )}
+          {preview.metaArea && (
+            <span className="bg-surface-sunk text-ink-soft px-1.5 py-px rounded truncate max-w-[200px]">
+              {preview.metaArea}
+            </span>
+          )}
+        </div>
       </div>
     </a>
   )
